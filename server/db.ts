@@ -7,7 +7,7 @@ export const db = new DatabaseSync(join(root, "shop.sqlite"))
 db.exec(`
 PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,name TEXT,pass TEXT,city TEXT DEFAULT 'Москва',created INTEGER);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,name TEXT,pass TEXT,city TEXT DEFAULT 'Краснодар',created INTEGER);
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,owner TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS art(id TEXT PRIMARY KEY,owner TEXT,name TEXT,mime TEXT,size INTEGER,created INTEGER,bytes BLOB);
 CREATE TABLE IF NOT EXISTS views(owner TEXT,product TEXT,created INTEGER);

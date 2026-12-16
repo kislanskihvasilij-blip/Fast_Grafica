@@ -1,4 +1,5 @@
 {
+  "markupPercent": 60,
   "vendors": [
     {
       "name": "Демо-цех 1А",
@@ -41,23 +42,44 @@
       ]
     },
     {
-      "name": "Демо-цех 2А",
-      "city": "Санкт-Петербург",
+      "name": "Демо-цех 4А",
+      "city": "Краснодар",
       "ships": false,
       "setup": 90,
       "minimum": 250,
       "rates": {
-        "cards": 4.59,
-        "stickers": 9.18,
-        "banner": 591.6,
-        "booklet": 19.38,
-        "film": 693.6,
-        "canvas": 2142,
-        "flyer": 6.12,
-        "calendar": 193.8,
-        "poster": 999.6
+        "cards": 4.77,
+        "stickers": 9.54,
+        "banner": 614.8,
+        "booklet": 20.14,
+        "film": 720.8,
+        "canvas": 2226,
+        "flyer": 6.36,
+        "calendar": 201.4,
+        "poster": 1038.8
       },
       "exclude": []
+    },
+    {
+      "name": "Демо-цех 4Б",
+      "city": "Краснодар",
+      "ships": false,
+      "setup": 210,
+      "minimum": 400,
+      "rates": {
+        "cards": 3.9591,
+        "stickers": 7.9182,
+        "banner": 510.284,
+        "booklet": 16.7162,
+        "film": 598.264,
+        "canvas": 1847.58,
+        "flyer": 5.2788,
+        "calendar": 167.162,
+        "poster": 862.204
+      },
+      "exclude": [
+        "frame"
+      ]
     }
   ],
   "materials": [
@@ -84,7 +106,9 @@
   "services": {
     "check": 200,
     "consult": 200,
-    "design": 500
+    "design": 500,
+    "layout": 1000,
+    "creative": 1500
   },
   "levels": [
     [

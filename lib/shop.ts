@@ -34,10 +34,20 @@ export const extras = {
   back: "Печать на обороте",
   check: "Проверка макета",
   consult: "Консультация менеджера",
-  design: "Доработка макета",
+  design: "Простой макет",
+  layout: "Макет средней сложности",
+  creative: "Сложный макет",
 }
 export type Extra = keyof typeof extras
-export const services: Extra[] = ["check", "consult", "design"]
+export const designLevels: Extra[] = ["design", "layout", "creative"]
+export const services: Extra[] = ["check", "consult", ...designLevels]
+export function hasDesign(s: Spec) {
+  return s.options.some((k) => designLevels.includes(k))
+}
+export function hasBrief(s: Spec) {
+  return hasDesign(s) && s.notes.trim().length >= 10
+}
+export const defaultCity = "Краснодар"
 export interface Product {
   id: string
   name: string
@@ -214,6 +224,7 @@ export function valid(s: Spec) {
   if (s.eyelets !== 0 && (p.id !== "banner" || ![20, 30, 50, 100].includes(s.eyelets))) return false
   return (
     new Set(s.options).size === s.options.length &&
+    s.options.filter((k) => designLevels.includes(k)).length <= 1 &&
     s.options.every((o) => p.options.includes(o) || services.includes(o)) &&
     (!s.options.includes("weed") || s.options.includes("contour"))
   )
@@ -229,6 +240,7 @@ export type Vendor = {
 }
 export type Rates = {
   vendors: Vendor[]
+  markupPercent: number
   materials: [number, number, number]
   finishing: {
     laminateWide: number
@@ -248,11 +260,74 @@ export type Rates = {
 }
 export const normalize = (s: string) => s.toLowerCase().replaceAll("ё", "е").trim().replace(/\s+/g, " ")
 export const money = (n: number) => new Intl.NumberFormat("ru-RU").format(n) + " ₽"
-export function tier(total: number, r: Rates) {
+export function tier(total: number, r: Pick<Rates, "levels">) {
   return Math.max(0, ...r.levels.filter(([limit]) => total >= limit).map(([, pct]) => pct))
 }
 export function grommets(s: Spec) {
   return s.eyelets ? 2 * (Math.ceil(s.w / (10 * s.eyelets)) + Math.ceil(s.h / (10 * s.eyelets))) : 0
+}
+// Public calculator observations and supported formats are documented in docs/pricing.md.
+type Point = [number, number]
+function curve(n: number, points: Point[]) {
+  let last: Point = [0, 0]
+  for (const point of points) {
+    if (n <= point[0]) return last[1] + ((point[1] - last[1]) * (n - last[0])) / (point[0] - last[0])
+    last = point
+  }
+  return (n * last[1]) / last[0]
+}
+function reference(s: Spec) {
+  const n = s.qty
+  switch (s.product) {
+    case "cards":
+      if (s.w !== 90 || s.h !== 50) return 0
+      if (s.material === 0) return n * 0.77
+      return curve(n, [
+        [100, 1376],
+        [200, 1746],
+        [300, 1981],
+        [500, 2282],
+        [1000, 2826],
+      ])
+    case "flyer": {
+      // Scale the A5 baseline by sheet area for other sheet sizes.
+      const sheet =
+        s.material === 0
+          ? curve(n, [
+              [50, 2090],
+              [100, 2547],
+              [200, 3587],
+              [300, 5166],
+              [400, 6785],
+              [500, 8391],
+              [600, 10010],
+              [700, 11456],
+              [800, 13261],
+            ])
+          : curve(n, [
+              [50, 2126],
+              [100, 2610],
+              [200, 3704],
+              [300, 5340],
+              [400, 7015],
+              [500, 8677],
+              [600, 10352],
+              [700, 11848],
+              [800, 13715],
+            ])
+      return (sheet * (s.w * s.h)) / (148 * 210)
+    }
+    case "poster":
+      return (s.w * s.h * n * 89.02) / (420 * 594)
+    case "calendar":
+      return n * 246.13
+    case "booklet":
+      return (s.w * s.h * n * 14.775) / (420 * 297)
+    case "stickers":
+      return (s.w * s.h * n * 0.8) / (50 * 50)
+    default:
+      return 0
+  }
 }
 export function quote(s: Spec, city: string, r: Rates) {
   if (!valid(s)) return null
@@ -274,6 +349,8 @@ export function quote(s: Spec, city: string, r: Rates) {
     check: r.services.check,
     consult: r.services.consult,
     design: r.services.design,
+    layout: r.services.layout,
+    creative: r.services.creative,
   }
   const roundUp = (value: number) => Math.ceil(Number(value.toFixed(7)))
   const finishing =
@@ -286,10 +363,27 @@ export function quote(s: Spec, city: string, r: Rates) {
       v.exclude?.some((x) => s.options.some((o) => o === x) || (x === "eyelets" && s.eyelets))
     )
       return []
-    const print = Math.max(v.minimum, roundUp(v.setup + units * v.rates[p.id] * r.materials[s.material]))
-    return [{ name: v.name, city: v.city, local, print, finishing, price: print + finishing }]
+    const cost = Math.max(v.minimum, roundUp(v.setup + units * v.rates[p.id] * r.materials[s.material]))
+    return [{ name: v.name, city: v.city, local, cost }]
   })
-  return offers.sort((a, b) => Number(b.local) - Number(a.local) || a.price - b.price)[0] ?? null
+  const best = offers.sort((a, b) => Number(b.local) - Number(a.local) || a.cost - b.cost)[0]
+  if (!best) return null
+  const { cost, ...vendor } = best
+  const marked = roundUp((Math.max(cost, reference(s)) * (100 + r.markupPercent)) / 100)
+  // 100 standard cards in Krasnodar have a fixed retail target. A smooth floor
+  // prevents the 101st card or a premium stock from reducing the total.
+  const krasnodarCards = normalize(city) === "краснодар" && p.id === "cards"
+  const localFloor = krasnodarCards
+    ? roundUp(
+        (15 * Math.min(s.qty, 100) + (Math.max(0, s.qty - 100) * 0.77 * (100 + r.markupPercent)) / 100) *
+          scale *
+          r.materials[s.material],
+      )
+    : 0
+  const fixed = krasnodarCards && s.w === 90 && s.h === 50 && s.material === 0 && s.qty === 100
+  const print = fixed ? 1500 : Math.max(marked, localFloor)
+  const artwork = s.options.filter((k) => designLevels.includes(k)).reduce((sum, k) => sum + r.services[k], 0)
+  return { ...vendor, print, finishing, artwork, price: print + finishing }
 }
 export type Quote = NonNullable<ReturnType<typeof quote>>
 export type Item = { id: string; spec: Spec }
@@ -302,7 +396,9 @@ export function totals(cart: Item[], city: string, rates: Rates, turnover: numbe
       : rates.shipping.remote
     : 0
   const pct = tier(turnover, rates)
-  const discount = Math.round((sum * pct) / 100)
+  const discount = Math.round(
+    (rows.reduce((n, row) => n + (row.quote ? row.quote.price - row.quote.artwork : 0), 0) * pct) / 100,
+  )
   return { rows, sum, delivery, pct, discount, total: sum - discount + delivery }
 }
 export interface Art {
@@ -329,7 +425,9 @@ export interface Shop {
   orders: Order[]
   files: Art[]
   cart: Item[]
-  rates: Rates
+  rates: Pick<Rates, "levels" | "shipping" | "services"> & { finishing: { eyelet: number } }
+  bill: ReturnType<typeof totals>
+  catalog: Record<string, Quote | null>
   turnover: number
   demo: boolean
 }

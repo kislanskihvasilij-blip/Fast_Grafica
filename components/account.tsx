@@ -107,14 +107,18 @@ export function PastOrder({
                 {i.quote?.name} · {money(i.quote!.price)}
               </small>
               {i.spec.notes && <p>{i.spec.notes}</p>}
-              <a
-                className="link"
-                href={"/api/files/" + i.spec.art}
-                download={shop.files.find((f) => f.id === i.spec.art)?.name}
-              >
-                <Download />
-                Макет
-              </a>
+              {i.spec.art ? (
+                <a
+                  className="link"
+                  href={"/api/files/" + i.spec.art}
+                  download={shop.files.find((f) => f.id === i.spec.art)?.name}
+                >
+                  <Download />
+                  Макет
+                </a>
+              ) : (
+                <small>Макет по заданию</small>
+              )}
             </div>
             <button className="link" onClick={() => repeat(i.spec)}>
               <Repeat2 />

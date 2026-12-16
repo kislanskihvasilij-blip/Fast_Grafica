@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { randomUUID } from "node:crypto"
-import { initial, product, totals, type Shop } from "../lib/shop"
+import { initial, product, type Shop } from "../lib/shop"
 import sharp from "sharp"
 test("Проверка прав, содержимого файла, цены и однократного оформления на сервере", async ({ request }) => {
   const headers = { "X-Fast-Grafica": "1" }
@@ -44,14 +44,16 @@ test("Проверка прав, содержимого файла, цены и 
     phone: "89991234567",
     address: "Тестовая, 1",
     demo: true,
-    total: totals(shop.cart, shop.city, shop.rates, shop.turnover).total,
+    total: shop.bill.total,
   }
   expect((await post("checkout", { ...data, total: 1 })).status()).toBe(400)
   expect((await post("checkout", { ...data, demo: false })).status()).toBe(400)
   const a = await Promise.all([post("checkout", data), post("checkout", data)])
   expect(a.map((x) => x.status()).sort()).toEqual([200, 400])
   const result: Shop = (await (await request.get("/api/shop")).json()).shop
-  expect(result.turnover).toBe(540)
+  expect(result.turnover).toBe(1500)
+  expect(result.rates).not.toHaveProperty("vendors")
+  expect(result.rates).not.toHaveProperty("markupPercent")
   expect(result.orders).toHaveLength(1)
   expect(result.cart).toHaveLength(0)
   expect((await post("remove-file", { id: art })).status()).toBe(400)

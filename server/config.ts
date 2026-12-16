@@ -11,6 +11,7 @@ const amount = z.number().int().min(0).max(10000000)
 const rate = z.number().min(0).max(100000)
 const factor = z.number().positive().max(100)
 const schema = z.object({
+  markupPercent: z.number().gt(55).max(1000).default(60),
   vendors: z
     .array(
       z.object({
@@ -37,7 +38,15 @@ const schema = z.object({
     back: rate,
     eyelet: rate,
   }),
-  services: z.object({ check: amount, consult: amount, design: amount }),
+  services: z
+    .object({
+      check: amount,
+      consult: amount,
+      design: amount.min(500),
+      layout: amount.default(1000),
+      creative: amount.default(1500),
+    })
+    .refine((v) => v.design < v.layout && v.layout < v.creative, "Проверьте цены на макет"),
   shipping: z.object({ local: amount, remote: amount }),
   levels: z.array(z.tuple([amount, z.number().int().min(0).max(99)])),
 })

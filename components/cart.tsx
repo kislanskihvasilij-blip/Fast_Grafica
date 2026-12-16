@@ -1,5 +1,5 @@
 import { Pencil, Trash2, MapPin, ShoppingCart, ArrowRight } from "lucide-react"
-import { describe, totals, money, product, type Item, type Shop } from "@/lib/shop"
+import { describe, money, product, type Item, type Shop } from "@/lib/shop"
 export function Cart({
   shop,
   checkout,
@@ -19,7 +19,7 @@ export function Cart({
   order: (data: object) => void
   catalog: () => void
 }) {
-  const bill = totals(shop.cart, shop.city, shop.rates, shop.turnover)
+  const bill = shop.bill
   if (!bill.rows.length)
     return (
       <div className="empty">
@@ -43,12 +43,13 @@ export function Cart({
           <div>
             <h3>{product(i.spec.product).name}</h3>
             <small>{describe(i.spec)}</small>
-            <small>{shop.files.find((f) => f.id === i.spec.art)?.name}</small>
+            <small>{shop.files.find((f) => f.id === i.spec.art)?.name || "Макет по заданию"}</small>
             {i.quote && (
               <small>
                 {i.quote.name} · {i.quote.city}
               </small>
             )}
+            {i.spec.notes && <small>{i.spec.notes}</small>}
           </div>
           <div className="text-right">
             <b>{i.quote ? money(i.quote.price) : "Недоступно"}</b>

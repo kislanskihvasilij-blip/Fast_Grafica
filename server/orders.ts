@@ -40,7 +40,7 @@ switch (cmd) {
         item.spec.art,
         row.owner,
       )
-      if (!file) throw Error("Отсутствует исходный макет")
+      if (item.spec.art && !file) throw Error("Отсутствует исходный макет")
       const sub = join(dir, "item-" + (index + 1))
       mkdirSync(sub, { recursive: true })
       const title = o.demo ? "ТЕСТ. НЕ ПЕЧАТАТЬ." : "Задание на печать"
@@ -50,11 +50,14 @@ switch (cmd) {
         "Подрядчик " + item.quote!.name + " (" + item.quote!.city + ")",
         product(item.spec.product).name,
         describe(item.spec),
+        ...(!file
+          ? ["Сначала подготовить и согласовать макет с заказчиком. Печать до согласования запрещена."]
+          : []),
         "Комментарий заказчика",
         item.spec.notes,
       ]
       writeFileSync(join(sub, "job.txt"), info.join("\n"))
-      writeFileSync(join(sub, "print." + file.mime.split("/")[1]), file.bytes)
+      if (file) writeFileSync(join(sub, "print." + file.mime.split("/")[1]), file.bytes)
     }
     console.log(dir)
     break

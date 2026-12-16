@@ -23,6 +23,7 @@ const locations = [
 ]
 // Fixtures only. Real partners are loaded from a separate file.
 export const demo: Rates = {
+  markupPercent: 60,
   vendors: locations.flatMap((city, i) =>
     [0, 1].map((n) => ({
       name: "Демо-цех " + (i + 1) + (n ? "Б" : "А"),
@@ -53,7 +54,7 @@ export const demo: Rates = {
     eyelet: 15,
   },
   shipping: { local: 350, remote: 590 },
-  services: { check: 200, consult: 200, design: 500 },
+  services: { check: 200, consult: 200, design: 500, layout: 1000, creative: 1500 },
   levels: [
     [50000, 5],
     [100000, 7],

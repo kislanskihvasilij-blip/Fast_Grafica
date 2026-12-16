@@ -1,9 +1,12 @@
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useState, useEffect } from "react"
 import { Upload, FileCheck2, ShoppingCart, MapPin, Plus, Minus, ArrowRight } from "lucide-react"
 import {
   product,
   products,
-  quote,
+  type Quote,
+  designLevels,
+  hasDesign,
+  hasBrief,
   tier,
   initial,
   valid,
@@ -91,10 +94,47 @@ type Props = {
   view: (id: string) => void
   city: () => void
 }
+function useQuote(s: Spec, city: string) {
+  const key = JSON.stringify({ city, spec: { ...s, art: "", notes: "" } })
+  const [result, setResult] = useState<{ key: string; quote: Quote | null; failed?: boolean }>()
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/quote", {
+          method: "POST",
+          headers: { "X-Fast-Grafica": "1", "Content-Type": "application/json" },
+          body: key,
+          signal: controller.signal,
+        })
+        if (!response.ok) throw Error()
+        const { quote } = await response.json()
+        if (!controller.signal.aborted) setResult({ key, quote })
+      } catch {
+        if (!controller.signal.aborted) setResult({ key, quote: null, failed: true })
+      }
+    }, 100)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [key, retry])
+  return {
+    result: result?.key === key ? result : undefined,
+    reload: () => {
+      setResult(undefined)
+      setRetry((v) => v + 1)
+    },
+  }
+}
 export function Calculator({ shop, spec: s, update, upload, save, edit, view, city }: Props) {
   const p = product(s.product),
     file = shop.files.find((f) => f.id === s.art),
-    q = quote(s, shop.city, shop.rates)
+    { result, reload } = useQuote(s, shop.city),
+    q = result?.quote
+  const level = s.options.find((k) => designLevels.includes(k))
+  const wantsDesign = hasDesign(s)
   const patch = (val: Partial<Spec>) => update({ ...s, ...val })
   const pct = tier(shop.turnover, shop.rates)
   const option = (id: Extra) => {
@@ -227,14 +267,46 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
         </fieldset>
         <fieldset>
           <legend>Помощь с макетом</legend>
-          {services.map(option)}
+          <label>
+            Разработка макета
+            <select
+              value={level || ""}
+              onChange={(e) => {
+                const options = s.options.filter((k) => !designLevels.includes(k))
+                if (e.target.value) options.push(e.target.value as Extra)
+                patch({ options })
+              }}
+            >
+              <option value="">Свой готовый макет · 0 ₽</option>
+              {designLevels.map((key) => (
+                <option key={key} value={key}>
+                  {extras[key]} · {money(shop.rates.services[key])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small className="mt-2 mb-2">
+            {level === "design"
+              ? "Текст, логотип и простая компоновка по образцу."
+              : level === "layout"
+                ? "Индивидуальная вёрстка с подбором шрифтов и изображений."
+                : level === "creative"
+                  ? "Разработка концепции, графики и нескольких блоков с нуля."
+                  : "Разработка от " +
+                    money(shop.rates.services.design) +
+                    ". Готовый макет можно загрузить бесплатно."}
+          </small>
+          {option("check")}
+          {option("consult")}
         </fieldset>
         <label>
-          Комментарий к заказу
+          {wantsDesign ? "Задание дизайнеру" : "Комментарий к заказу"}
           <textarea
             rows={2}
             maxLength={800}
-            placeholder="Пожелания к печати и обработке"
+            placeholder={
+              wantsDesign ? "Укажите текст, цвета и пожелания к оформлению" : "Пожелания к печати и обработке"
+            }
             value={s.notes}
             onChange={(e) => patch({ notes: e.target.value })}
           />
@@ -257,6 +329,9 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
         ) : (
           <>
             <img className="sample" src={"/" + p.id + ".webp"} alt={p.name} />
+            {wantsDesign && (
+              <p className="muted">Можно приложить образец или оставить только задание дизайнеру.</p>
+            )}
             <FileChoice shop={shop} upload={upload} choose={(art) => patch({ art })} />
           </>
         )}
@@ -271,9 +346,14 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
               <div className="between">
                 Печать <b>{money(q.print)}</b>
               </div>
-              {q.finishing > 0 && (
+              {q.artwork > 0 && (
                 <div className="between">
-                  Обработка и услуги<b>{money(q.finishing)}</b>
+                  Разработка макета<b>{money(q.artwork)}</b>
+                </div>
+              )}
+              {q.finishing > q.artwork && (
+                <div className="between">
+                  Обработка и услуги<b>{money(q.finishing - q.artwork)}</b>
                 </div>
               )}
               {pct > 0 && (
@@ -282,7 +362,8 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
                 </div>
               )}
               <div className="between total">
-                Без доставки<strong>{money(q.price - Math.round((q.price * pct) / 100))}</strong>
+                Без доставки
+                <strong>{money(q.price - Math.round(((q.price - q.artwork) * pct) / 100))}</strong>
               </div>
               <p className="muted">
                 {q.local ? "Местная печать" : "Отправка из города " + q.city} · {q.name}
@@ -290,18 +371,32 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
               </p>
             </>
           ) : (
-            <div role="alert">
-              {valid(s)
-                ? "Нет подходящих исполнителей. Измените параметры заказа."
-                : "Проверьте тираж (от 1 до " +
-                  (p.wide ? "500) и размеры (100–10 000 мм, короткая сторона до 3 200 мм)." : "100 000).")}
+            <div role="status">
+              {valid(s) && !result ? (
+                "Рассчитываем стоимость…"
+              ) : result?.failed ? (
+                <button className="link" onClick={reload}>
+                  Повторить расчёт
+                </button>
+              ) : valid(s) ? (
+                "Нет подходящих исполнителей. Измените параметры заказа."
+              ) : (
+                "Проверьте тираж (от 1 до " +
+                (p.wide ? "500) и размеры (100–10 000 мм, короткая сторона до 3 200 мм)." : "100 000).")
+              )}
             </div>
           )}
-          <button disabled={!q || !file} className="btn primary" onClick={save}>
+          <button disabled={!q || (!file && !hasBrief(s))} className="btn primary" onClick={save}>
             <ShoppingCart />
             {edit ? "Сохранить изменения" : "В корзину"}
           </button>
-          {!file && <p className="muted text-center">Для заказа загрузите макет</p>}
+          {!file && !hasBrief(s) && (
+            <p className="muted text-center">
+              {wantsDesign
+                ? "Опишите задачу минимум в 10 символах"
+                : "Загрузите макет или закажите разработку"}
+            </p>
+          )}
         </div>
       </div>
     </div>

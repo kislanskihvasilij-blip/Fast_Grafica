@@ -11,7 +11,7 @@ import {
   Image as ImageIcon,
   X,
 } from "lucide-react"
-import { products, initial, money, quote, categories, normalize, type Shop } from "@/lib/shop"
+import { products, money, categories, normalize, type Shop } from "@/lib/shop"
 const icons = [LayoutGrid, Layers, Scan, ImageIcon, Sticker]
 export function Catalog({
   shop,
@@ -93,7 +93,7 @@ export function Catalog({
         </div>
         <div className="shelf">
           {visible.map((p) => {
-            const q = shop && quote(initial(p), shop.city, shop.rates)
+            const q = shop?.catalog[p.id]
             return (
               <button key={p.id} className="product" onClick={() => pick(p.id)}>
                 <div className="between">

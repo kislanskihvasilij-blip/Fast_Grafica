@@ -7,7 +7,20 @@ import { z } from "zod"
 import { rates, live } from "./config.ts"
 import { all, one, run, orders, atomic, cleanup } from "./db.ts"
 import { pay } from "./payment.ts"
-import { valid, products, totals, extras, type Shop, type Order, type Spec } from "../lib/shop.ts"
+import {
+  defaultCity,
+  hasBrief,
+  initial,
+  quote,
+  valid,
+  products,
+  totals,
+  extras,
+  type Item,
+  type Shop,
+  type Order,
+  type Spec,
+} from "../lib/shop.ts"
 
 const app = express()
 const dev = process.argv.includes("--dev")
@@ -48,7 +61,7 @@ const spec = z
     options: z.array(z.enum(Object.keys(extras) as [keyof typeof extras])).max(15),
     eyelets: z.number().int(),
     notes: z.string().max(800),
-    art: uuid,
+    art: uuid.or(z.literal("")),
   })
   .refine(valid)
 const login = z.object({ email: z.email().max(200).toLowerCase(), password: z.string().min(8).max(128) })
@@ -93,7 +106,7 @@ function session(res: Response, id: string) {
 }
 function guest(res: Response) {
   const id = uid()
-  run("INSERT INTO users(id,created) VALUES(?,?)", id, Date.now())
+  run("INSERT INTO users(id,created,city) VALUES(?,?,?)", id, Date.now(), defaultCity)
   session(res, id)
 }
 api.use((req, res, next) => {
@@ -128,22 +141,36 @@ function snapshot(id: string): Shop {
     id,
     start,
   )!.amount
+  const cart: Item[] = all<{ id: string; spec: string }>(
+    "SELECT id,spec FROM cart WHERE owner=? ORDER BY rowid",
+    id,
+  ).map((it) => ({ id: it.id, spec: JSON.parse(it.spec) }))
   return {
     user: email ? { name, email } : null,
     city,
     views: all("SELECT product,created FROM views WHERE owner=? ORDER BY created DESC LIMIT 100", id),
     files: all("SELECT id,name,mime,created,size FROM art WHERE owner=? ORDER BY created DESC", id),
-    cart: all<{ id: string; spec: string }>("SELECT id,spec FROM cart WHERE owner=? ORDER BY rowid", id).map(
-      (it) => ({ id: it.id, spec: JSON.parse(it.spec) }),
-    ),
+    cart,
     orders: orders(id),
     turnover,
-    rates,
+    bill: totals(cart, city, rates, turnover),
+    catalog: Object.fromEntries(products.map((p) => [p.id, quote(initial(p), city, rates)])),
+    rates: {
+      services: rates.services,
+      shipping: rates.shipping,
+      levels: rates.levels,
+      finishing: { eyelet: rates.finishing.eyelet },
+    },
     demo: !live,
   }
 }
 const send = (res: Response, more = {}) => res.json({ shop: snapshot(res.locals.id), ...more })
 api.get("/shop", (_req, res) => send(res))
+api.post("/quote", (req, res) => {
+  const s = spec.parse(req.body.spec)
+  const location = one<{ city: string }>("SELECT city FROM users WHERE id=?", res.locals.id)!
+  res.json({ quote: quote(s, location.city, rates) })
+})
 api.post("/register", async (req, res) => {
   const input = login.extend({ name }).parse(req.body)
   const salt = randomBytes(16).toString("hex")
@@ -251,7 +278,8 @@ api.post("/remove-file", (req, res) => {
 api.post("/cart", (req, res) => {
   const s: Spec = spec.parse(req.body.spec),
     owner = res.locals.id
-  check(one("SELECT 1 FROM art WHERE id=? AND owner=?", s.art, owner), "Загрузите макет")
+  if (s.art) check(one("SELECT 1 FROM art WHERE id=? AND owner=?", s.art, owner), "Загрузите макет")
+  else check(hasBrief(s), "Выберите разработку макета и опишите задачу минимум в 10 символах")
   if (req.body.id) {
     check(
       run(
@@ -280,7 +308,7 @@ api.post("/checkout", (req, res) => {
   atomic(() => {
     const shop = snapshot(owner)
     check(shop.user, "Войдите в кабинет")
-    const bill = totals(shop.cart, shop.city, rates, shop.turnover)
+    const bill = shop.bill
     check(bill.rows.length && bill.rows.every((row) => row.quote), "Не все товары доступны для заказа")
     check(
       bill.total === d.total &&

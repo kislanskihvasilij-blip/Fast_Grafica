@@ -10,7 +10,7 @@ import {
   Check,
   ArrowRight,
 } from "lucide-react"
-import { initial, product, products, type Item, type Shop, type Spec } from "@/lib/shop"
+import { defaultCity, initial, product, products, type Item, type Shop, type Spec } from "@/lib/shop"
 import { Modal } from "@/components/ui/modal"
 import { Catalog } from "@/components/catalog"
 import { Info, City, pages } from "@/components/info"
@@ -159,7 +159,7 @@ export default function App() {
   const locationButton = (
     <button className="location" onClick={city}>
       <MapPin />
-      <span>{shop?.city || "Москва"}</span>
+      <span>{shop?.city || defaultCity}</span>
       <ChevronDown size={15} />
     </button>
   )
