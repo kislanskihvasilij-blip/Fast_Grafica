@@ -1,0 +1,103 @@
+{
+  "vendors": [
+    {
+      "name": "Демо-цех 1А",
+      "city": "Москва",
+      "ships": true,
+      "setup": 90,
+      "minimum": 250,
+      "rates": {
+        "cards": 4.5,
+        "stickers": 9,
+        "banner": 580,
+        "booklet": 19,
+        "film": 680,
+        "canvas": 2100,
+        "flyer": 6,
+        "calendar": 190,
+        "poster": 980
+      },
+      "exclude": []
+    },
+    {
+      "name": "Демо-цех 1Б",
+      "city": "Москва",
+      "ships": true,
+      "setup": 210,
+      "minimum": 400,
+      "rates": {
+        "cards": 3.735,
+        "stickers": 7.47,
+        "banner": 481.4,
+        "booklet": 15.77,
+        "film": 564.4,
+        "canvas": 1743,
+        "flyer": 4.98,
+        "calendar": 157.7,
+        "poster": 813.4
+      },
+      "exclude": [
+        "frame"
+      ]
+    },
+    {
+      "name": "Демо-цех 2А",
+      "city": "Санкт-Петербург",
+      "ships": false,
+      "setup": 90,
+      "minimum": 250,
+      "rates": {
+        "cards": 4.59,
+        "stickers": 9.18,
+        "banner": 591.6,
+        "booklet": 19.38,
+        "film": 693.6,
+        "canvas": 2142,
+        "flyer": 6.12,
+        "calendar": 193.8,
+        "poster": 999.6
+      },
+      "exclude": []
+    }
+  ],
+  "materials": [
+    1,
+    1.22,
+    1.5
+  ],
+  "finishing": {
+    "laminateWide": 210,
+    "laminate": 1.6,
+    "cut": 12,
+    "contour": 24,
+    "weed": 350,
+    "mount": 195,
+    "hem": 65,
+    "frame": 340,
+    "back": 2,
+    "eyelet": 15
+  },
+  "shipping": {
+    "local": 350,
+    "remote": 590
+  },
+  "services": {
+    "check": 200,
+    "consult": 200,
+    "design": 500
+  },
+  "levels": [
+    [
+      50000,
+      5
+    ],
+    [
+      100000,
+      7
+    ],
+    [
+      150000,
+      10
+    ]
+  ]
+}
