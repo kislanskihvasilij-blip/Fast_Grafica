@@ -419,6 +419,7 @@ export type Order = ReturnType<typeof totals> & {
   demo: boolean
 }
 export interface Shop {
+  cloud?: boolean
   city: string
   user: null | { name: string; email: string }
   views: { product: string; created: number }[]

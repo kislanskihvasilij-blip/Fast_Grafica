@@ -4,9 +4,11 @@ import { z } from "zod"
 import { demo } from "./demo.ts"
 import type { Rates } from "../lib/shop.ts"
 
+export const cloud = process.env.VERCEL === "1"
 export const live = process.env.PAYMENT_MODE === "yookassa"
 export const root = resolve(process.env.DATA_DIR || "data", live ? "live" : "demo")
-mkdirSync(root, { recursive: true })
+if (!cloud) mkdirSync(root, { recursive: true })
+if (cloud && live) throw Error("Для боевых платежей используйте сервер с постоянной БД")
 const amount = z.number().int().min(0).max(10000000)
 const rate = z.number().min(0).max(100000)
 const factor = z.number().positive().max(100)

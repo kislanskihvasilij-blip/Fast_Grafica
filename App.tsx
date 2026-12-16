@@ -33,6 +33,25 @@ const titles = {
 }
 type Panel = keyof typeof titles | null
 type Reply = { shop: Shop; file?: string; order?: string; redirect?: string }
+async function apiFetch(endpoint: string, options: RequestInit) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch("/api/" + endpoint, options)
+    if (response.status !== 409 || attempt === 4) return response
+    await new Promise((resolve) => setTimeout(resolve, 100 + Math.random() * 200 + attempt * 180))
+  }
+}
+async function cloudUpload(file: File) {
+  const request = await apiFetch("upload-token", {
+    method: "POST",
+    headers: { "X-Fast-Grafica": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ size: file.size }),
+  })
+  const ticket = await request.json()
+  if (!request.ok) throw new Error(ticket.error)
+  const { put } = await import("@vercel/blob/client")
+  await put(ticket.pathname, file, { access: "private", token: ticket.token, contentType: file.type })
+  return { id: ticket.id, name: file.name }
+}
 function Logo() {
   return (
     <a className="logo" href="#" aria-label="Fast Grafica">
@@ -87,12 +106,23 @@ export default function App() {
     lock.current = true
     setBusy(true)
     setError("")
-    const form = data instanceof FormData
     try {
-      const res = await fetch("/api/" + endpoint, {
+      if (shop?.cloud && endpoint === "files" && data instanceof FormData) {
+        const file = data.get("file")
+        if (!(file instanceof File)) throw new Error()
+        try {
+          data = await cloudUpload(file)
+        } catch {
+          setError("Не удалось загрузить макет. Выберите PDF, PNG или JPEG до 30 МБ и повторите попытку.")
+          return
+        }
+        endpoint = "uploaded"
+      }
+      const form = data instanceof FormData
+      const res = await apiFetch(endpoint, {
         method: data ? "POST" : "GET",
         headers: { "X-Fast-Grafica": "1", ...(!form ? { "Content-Type": "application/json" } : {}) },
-        body: form ? data : JSON.stringify(data),
+        body: data instanceof FormData ? data : JSON.stringify(data),
       })
       const answer = await res.json()
       if (!res.ok) {
@@ -126,7 +156,7 @@ export default function App() {
     setShop((prev) =>
       prev ? { ...prev, views: [{ product: id, created: Date.now() }, ...prev.views] } : prev,
     )
-    void fetch("/api/view", {
+    void apiFetch("view", {
       method: "POST",
       headers: { "X-Fast-Grafica": "1", "Content-Type": "application/json" },
       body: JSON.stringify({ product: id }),

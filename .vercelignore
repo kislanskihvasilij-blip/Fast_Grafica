@@ -1,0 +1,11 @@
+.git
+.env*
+data
+*.sqlite*
+dist
+node_modules
+test-results
+playwright-report
+*.log
+rates.json
+*.zip
