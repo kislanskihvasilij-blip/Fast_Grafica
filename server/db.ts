@@ -105,7 +105,7 @@ export function orders(owner: string) {
 export function cleanup() {
   run("DELETE FROM sessions WHERE expires<?", Date.now())
   atomic(() => {
-    for (const t of ["art", "cart", "views", "users"]) {
+    for (const t of ["art", "cart", "views", "orders", "users"]) {
       const key = t === "users" ? "id" : "owner"
       run(
         "DELETE FROM " +

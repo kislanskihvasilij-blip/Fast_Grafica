@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from "react"
+import { lazy, Suspense, useState, useEffect, useRef } from "react"
 import { Upload, FileCheck2, ShoppingCart, MapPin, Plus, Minus, ArrowRight } from "lucide-react"
 import {
   product,
@@ -18,9 +18,11 @@ import {
   type Spec,
   type Shop,
 } from "@/lib/shop"
+import { productIntro } from "@/lib/seo"
+import "./order.css"
 const Model = lazy(() => import("./ui/contribution-worlds").then((m) => ({ default: m.ContributionWorlds })))
 
-export function Uploader({ upload }: { upload: (f: File) => void }) {
+export function Uploader({ upload, demo }: { upload: (f: File) => void; demo: boolean }) {
   const [hover, setHover] = useState(false)
   return (
     <label
@@ -40,6 +42,7 @@ export function Uploader({ upload }: { upload: (f: File) => void }) {
       <Upload />
       <b>Загрузить макет</b>
       <span>PDF, JPG или PNG до 30 МБ</span>
+      {demo && <span>Для демоверсии используйте тестовый файл</span>}
       <input
         type="file"
         aria-label="Загрузить макет"
@@ -64,7 +67,7 @@ export function FileChoice({
 }) {
   return (
     <>
-      <Uploader upload={upload} />
+      <Uploader upload={upload} demo={shop.demo} />
       {!!shop.files.length && (
         <label>
           Сохранённые макеты
@@ -91,15 +94,28 @@ type Props = {
   upload: (file: File) => void
   save: () => void
   edit: boolean
-  view: (id: string) => void
   city: () => void
 }
-function useQuote(s: Spec, city: string) {
-  const key = JSON.stringify({ city, spec: { ...s, art: "", notes: "" } })
+function useQuote(s: Spec, shop: Shop) {
+  const defaults = initial(product(s.product))
+  const standard =
+    s.qty === defaults.qty &&
+    s.w === defaults.w &&
+    s.h === defaults.h &&
+    s.material === defaults.material &&
+    !s.options.length &&
+    !s.eyelets
+  const key =
+    standard || !valid(s) ? "" : JSON.stringify({ city: shop.city, spec: { ...s, art: "", notes: "" } })
   const [result, setResult] = useState<{ key: string; quote: Quote | null; failed?: boolean }>()
   const [retry, setRetry] = useState(0)
   useEffect(() => {
+    if (!key) return
     const controller = new AbortController()
+    const timeout = setTimeout(() => {
+      controller.abort()
+      setResult({ key, quote: null, failed: true })
+    }, 12000)
     const timer = setTimeout(async () => {
       try {
         const response = await fetch("/api/quote", {
@@ -113,30 +129,77 @@ function useQuote(s: Spec, city: string) {
         if (!controller.signal.aborted) setResult({ key, quote })
       } catch {
         if (!controller.signal.aborted) setResult({ key, quote: null, failed: true })
+      } finally {
+        clearTimeout(timeout)
       }
     }, 100)
     return () => {
       clearTimeout(timer)
+      clearTimeout(timeout)
       controller.abort()
     }
   }, [key, retry])
   return {
-    result: result?.key === key ? result : undefined,
+    result: standard
+      ? { quote: shop.catalog[s.product], failed: false }
+      : result?.key === key
+        ? result
+        : undefined,
     reload: () => {
       setResult(undefined)
       setRetry((v) => v + 1)
     },
   }
 }
-export function Calculator({ shop, spec: s, update, upload, save, edit, view, city }: Props) {
+function focusField(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true })
+  el?.scrollIntoView({ block: "center" })
+}
+export function Calculator({ shop, spec: s, update, upload, save, edit, city }: Props) {
   const p = product(s.product),
     file = shop.files.find((f) => f.id === s.art),
-    { result, reload } = useQuote(s, shop.city),
+    { result, reload } = useQuote(s, shop),
     q = result?.quote
+  const design = useRef<HTMLSelectElement>(null)
+  const brief = useRef<HTMLTextAreaElement>(null)
+  const chooser = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLDivElement>(null)
+  const [replacing, setReplacing] = useState("")
+  const choosingFile = file && replacing === file.id
   const level = s.options.find((k) => designLevels.includes(k))
   const wantsDesign = hasDesign(s)
   const patch = (val: Partial<Spec>) => update({ ...s, ...val })
   const pct = tier(shop.turnover, shop.rates)
+  const price = q ? q.price - Math.round(((q.price - q.artwork) * pct) / 100) : 0
+  const maxQty = p.wide ? 500 : 100000
+  const qtyInvalid = !Number.isInteger(s.qty) || s.qty < 1 || s.qty > maxQty
+  const sizeInvalid = (n: number) => !Number.isInteger(n) || n < 100 || n > 10000 || Math.min(s.w, s.h) > 3200
+  const badSize = p.wide && (sizeInvalid(s.w) || sizeInvalid(s.h))
+  const needsArt = !file && !hasBrief(s)
+  const focusArt = () => {
+    if (wantsDesign && !choosingFile) return focusField(brief.current)
+    const input = chooser.current?.querySelector<HTMLInputElement>("input")
+    if (!input) return
+    focusField(input)
+    if (!shop.files.length) input.click()
+  }
+  const nextStep =
+    badSize || qtyInvalid
+      ? {
+          label: "Исправить",
+          run: () =>
+            focusField(form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]') ?? null),
+        }
+      : result?.failed
+        ? { label: "Пересчитать", run: reload }
+        : result && !q
+          ? {
+              label: "К параметрам",
+              run: () => focusField(form.current?.querySelector<HTMLSelectElement>("select") ?? null),
+            }
+          : needsArt || choosingFile
+            ? { label: wantsDesign && !choosingFile ? "Описать задачу" : "Выбрать макет", run: focusArt }
+            : null
   const option = (id: Extra) => {
     const selected = s.options.includes(id)
     return (
@@ -160,15 +223,18 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
   }
   return (
     <div className="calc-grid">
-      <div className="stack form-options">
+      <div className="stack form-options" ref={form}>
         <label>
           Продукция
           <select
             value={p.id}
             onChange={(e) => {
               const id = e.target.value
-              view(id)
-              update({ ...initial(product(id), s.art), notes: s.notes })
+              update({
+                ...initial(product(id), s.art),
+                notes: s.notes,
+                options: s.options.filter((k) => services.includes(k)),
+              })
             }}
           >
             {products.map((x) => (
@@ -185,8 +251,11 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
                 {k === "w" ? "Ширина" : "Высота"}, мм
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={100}
                   max={10000}
+                  aria-invalid={sizeInvalid(s[k])}
+                  aria-describedby={sizeInvalid(s[k]) ? "size-hint" : undefined}
                   value={s[k] || ""}
                   onChange={(e) => patch({ [k]: Number(e.target.value) })}
                 />
@@ -211,6 +280,11 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
             </select>
           </label>
         )}
+        {badSize && (
+          <small className="order-warning" role="status" id="size-hint">
+            Укажите целые размеры от 100 до 10 000 мм. Короткая сторона — до 3 200 мм.
+          </small>
+        )}
         <label>
           Материал
           <select value={s.material} onChange={(e) => patch({ material: +e.target.value })}>
@@ -234,16 +308,28 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
             <input
               id="qty"
               type="number"
+              inputMode="numeric"
               min={1}
-              max={p.wide ? 500 : 100000}
+              max={maxQty}
+              aria-invalid={qtyInvalid}
+              aria-describedby={qtyInvalid ? "qty-hint" : undefined}
               value={s.qty || ""}
               onChange={(e) => patch({ qty: Number(e.target.value) })}
             />
-            <button aria-label="Увеличить тираж" onClick={() => patch({ qty: s.qty + 1 })}>
+            <button
+              aria-label="Увеличить тираж"
+              disabled={s.qty >= maxQty}
+              onClick={() => patch({ qty: s.qty + 1 })}
+            >
               <Plus />
             </button>
           </div>
         </div>
+        {qtyInvalid && (
+          <small className="order-warning" role="status" id="qty-hint">
+            Введите целое число от 1 до {maxQty.toLocaleString("ru-RU")}.
+          </small>
+        )}
         <fieldset>
           <legend>Обработка</legend>
           {p.options.map(option)}
@@ -257,7 +343,7 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
                   </option>
                 ))}
               </select>
-              {s.eyelets > 0 && (
+              {s.eyelets > 0 && !badSize && (
                 <small>
                   {grommets(s)} шт. на баннер, по {money(shop.rates.finishing.eyelet)}
                 </small>
@@ -266,10 +352,11 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
           )}
         </fieldset>
         <fieldset>
-          <legend>Помощь с макетом</legend>
+          <legend>Макет для печати</legend>
           <label>
             Разработка макета
             <select
+              ref={design}
               value={level || ""}
               onChange={(e) => {
                 const options = s.options.filter((k) => !designLevels.includes(k))
@@ -292,16 +379,21 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
                 ? "Индивидуальная вёрстка с подбором шрифтов и изображений."
                 : level === "creative"
                   ? "Разработка концепции, графики и нескольких блоков с нуля."
-                  : "Разработка от " +
-                    money(shop.rates.services.design) +
-                    ". Готовый макет можно загрузить бесплатно."}
+                  : "Если готового файла нет, выберите сложность разработки и опишите задачу."}
           </small>
+          {s.options.includes("back") && !wantsDesign && (
+            <small className="mb-2">
+              Для двусторонней печати нужен PDF из двух страниц. Сначала лицевая сторона, затем оборот.
+            </small>
+          )}
           {option("check")}
           {option("consult")}
         </fieldset>
         <label>
           {wantsDesign ? "Задание дизайнеру" : "Комментарий к заказу"}
           <textarea
+            ref={brief}
+            aria-describedby={wantsDesign && !file ? "brief-hint" : undefined}
             rows={2}
             maxLength={800}
             placeholder={
@@ -311,32 +403,74 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
             onChange={(e) => patch({ notes: e.target.value })}
           />
         </label>
+        {wantsDesign && !file && (
+          <small id="brief-hint" className="brief-hint">
+            {hasBrief(s) ? "Можно оформить без файла." : "Без файла нужно не менее 10 символов."}{" "}
+            {s.notes.trim().length} / 800
+          </small>
+        )}
       </div>
       <div className="stack summary">
-        {file ? (
+        {file && (
           <>
-            <Suspense fallback={<div className="loading">Готовим модель…</div>}>
-              <Model key={file.id} file={file} spec={s} />
-            </Suspense>
+            {!choosingFile && !badSize && (
+              <Suspense fallback={<div className="loading">Готовим модель…</div>}>
+                <Model key={file.id} file={file} spec={s} />
+              </Suspense>
+            )}
             <div className="file">
               <FileCheck2 />
-              <span>{file.name}</span>
-              <button className="link" onClick={() => patch({ art: "" })}>
-                Заменить
+              <span title={file.name}>{file.name}</span>
+              <button className="link" onClick={() => setReplacing(choosingFile ? "" : file.id)}>
+                {choosingFile ? "Отмена" : "Заменить"}
               </button>
             </div>
           </>
-        ) : (
-          <>
-            <img className="sample" src={"/" + p.id + ".webp"} alt={p.name} />
-            {wantsDesign && (
+        )}
+        {(!file || choosingFile) && (
+          <div className="stack art-choice" ref={chooser}>
+            {!file && (
+              <div className="print-intro">
+                <img className="sample" src={"/" + p.id + ".webp"} alt={p.name} />
+                <small>{productIntro(p)}</small>
+              </div>
+            )}
+            {wantsDesign && !choosingFile && (
               <p className="muted">Можно приложить образец или оставить только задание дизайнеру.</p>
             )}
-            <FileChoice shop={shop} upload={upload} choose={(art) => patch({ art })} />
-          </>
+            <FileChoice
+              shop={shop}
+              upload={upload}
+              choose={(art) => {
+                setReplacing("")
+                patch({ art })
+              }}
+            />
+            {choosingFile ? (
+              <button
+                className="link"
+                onClick={() => {
+                  setReplacing("")
+                  patch({ art: "" })
+                }}
+              >
+                Открепить файл
+              </button>
+            ) : (
+              !wantsDesign && (
+                <button className="link" onClick={() => focusField(design.current)}>
+                  Нет макета? Выбрать разработку
+                </button>
+              )
+            )}
+          </div>
         )}
         <div className="cost stack">
-          <button className="location link" onClick={city}>
+          <button
+            className="location link"
+            onClick={city}
+            aria-label={"Сменить город доставки, " + shop.city}
+          >
             <MapPin />
             {shop.city}
             <ArrowRight />
@@ -358,12 +492,26 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
               )}
               {pct > 0 && (
                 <div className="between">
-                  Ваша скидка<b>{pct}%</b>
+                  Скидка {pct}%{q.artwork > 0 ? " без учёта макета" : ""}
+                  <b>−{money(q.price - price)}</b>
                 </div>
               )}
-              <div className="between total">
+              <div className="between total" aria-live="polite" aria-atomic="true">
                 Без доставки
-                <strong>{money(q.price - Math.round(((q.price - q.artwork) * pct) / 100))}</strong>
+                <strong>{money(price)}</strong>
+              </div>
+              <div className="print-detail muted">
+                {s.qty > 1 && (
+                  <span>
+                    {s.qty.toLocaleString("ru-RU")} шт. · {(price * 100) % s.qty ? "≈ " : ""}
+                    {money(Math.round((price * 100) / s.qty) / 100)} за шт.
+                  </span>
+                )}
+                <span>
+                  {shop.cart.length === (edit ? 1 : 0)
+                    ? "Доставка " + money(q.local ? shop.rates.shipping.local : shop.rates.shipping.remote)
+                    : "Доставка на весь заказ — в корзине"}
+                </span>
               </div>
               <p className="muted">
                 {q.local ? "Местная печать" : "Отправка из города " + q.city} · {q.name}
@@ -381,21 +529,24 @@ export function Calculator({ shop, spec: s, update, upload, save, edit, view, ci
               ) : valid(s) ? (
                 "Нет подходящих исполнителей. Измените параметры заказа."
               ) : (
-                "Проверьте тираж (от 1 до " +
-                (p.wide ? "500) и размеры (100–10 000 мм, короткая сторона до 3 200 мм)." : "100 000).")
+                "Проверьте параметры печати."
               )}
             </div>
           )}
-          <button disabled={!q || (!file && !hasBrief(s))} className="btn primary" onClick={save}>
+        </div>
+        <div className="print-actions">
+          <div className="print-mobile-price" aria-hidden="true">
+            <small>{q ? "Без доставки" : "Стоимость"}</small>
+            <strong>{q ? money(price) : !result && valid(s) ? "Считаем…" : "—"}</strong>
+          </div>
+          <button disabled={!q || needsArt || choosingFile} className="btn primary print-save" onClick={save}>
             <ShoppingCart />
             {edit ? "Сохранить изменения" : "В корзину"}
           </button>
-          {!file && !hasBrief(s) && (
-            <p className="muted text-center">
-              {wantsDesign
-                ? "Опишите задачу минимум в 10 символах"
-                : "Загрузите макет или закажите разработку"}
-            </p>
+          {nextStep && (
+            <button className="btn primary print-next" onClick={nextStep.run}>
+              {nextStep.label}
+            </button>
           )}
         </div>
       </div>

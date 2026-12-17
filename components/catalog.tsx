@@ -12,20 +12,35 @@ import {
   X,
 } from "lucide-react"
 import { products, money, categories, normalize, type Shop } from "@/lib/shop"
+import { productPath } from "@/lib/seo"
+
+// Read the generated HTML before React takes over. The user's city and
+// current price list supersede these values as soon as the API responds.
+const initialPrices = new Map(
+  Array.from(
+    document.querySelectorAll<HTMLElement>(".product[data-price]"),
+    ({ dataset }) => [dataset.product, Number(dataset.price)] as const,
+  ),
+)
 const icons = [LayoutGrid, Layers, Scan, ImageIcon, Sticker]
 export function Catalog({
   shop,
+  productOpen,
+  prepare,
   pick,
   calculate,
   upload,
 }: {
   shop: Shop | null
+  productOpen: boolean
+  prepare: () => void
   pick: (id: string) => void
   calculate: () => void
   upload: () => void
 }) {
   const [group, setGroup] = useState(0),
     [search, setSearch] = useState("")
+  const Heading = productOpen ? "div" : "h1"
   const visible = products.filter(
     (p) =>
       (!group || p.groups.includes(group)) &&
@@ -42,15 +57,16 @@ export function Catalog({
           fetchPriority="high"
         />
         <div className="hero-copy">
-          <h1>
+          <Heading className="hero-heading">
             Печать онлайн
             <br />
             <span>по всей России</span>
-          </h1>
+          </Heading>
           <p>
-            От визиток до баннеров. Рассчитайте стоимость, загрузите макет и оформите заказ за пару минут.
+            Рассчитайте стоимость печати и доставки. Загрузите готовый макет или закажите дизайн от{" "}
+            {money(shop?.rates.services.design ?? 500)}.
           </p>
-          <div className="actions">
+          <div className="actions" onPointerEnter={prepare} onFocus={prepare}>
             <button className="btn primary" onClick={calculate}>
               <Calculator />
               Рассчитать заказ
@@ -91,11 +107,22 @@ export function Catalog({
             )
           })}
         </div>
-        <div className="shelf">
+        <div className="shelf" onFocus={prepare}>
           {visible.map((p) => {
-            const q = shop?.catalog[p.id]
+            const price = shop ? shop.catalog[p.id]?.price : initialPrices.get(p.id)
             return (
-              <button key={p.id} className="product" onClick={() => pick(p.id)}>
+              <a
+                key={p.id}
+                className="product"
+                href={productPath(p.id)}
+                onPointerDown={prepare}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
+                    return
+                  event.preventDefault()
+                  pick(p.id)
+                }}
+              >
                 <div className="between">
                   <h3>{p.name}</h3>
                   <span>
@@ -103,9 +130,9 @@ export function Catalog({
                   </span>
                 </div>
                 <div className="price">
-                  {q ? (
+                  {price !== undefined ? (
                     <>
-                      {money(q.price)}{" "}
+                      {money(price)}{" "}
                       <small>
                         {" "}
                         / {p.wide ? p.sizes[0][0] / 10 + " × " + p.sizes[0][1] / 10 + " см" : p.qty + " шт."}
@@ -118,7 +145,7 @@ export function Catalog({
                   )}
                 </div>
                 <img src={"/" + p.id + ".webp"} alt="" width="512" height="342" loading="lazy" />
-              </button>
+              </a>
             )
           })}
         </div>

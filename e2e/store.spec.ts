@@ -37,6 +37,7 @@ test("Гостевая корзина, 3D, регистрация, заказ, �
   await page.getByLabel("Тираж, шт.").fill("100")
   await press("Сохранить изменения")
   await press("Оформить заказ")
+  await press("Войти или зарегистрироваться")
   await page.getByLabel("Имя").fill("Тестовый покупатель")
   await page.getByLabel("Электронная почта").fill(email)
   await page.getByLabel("Пароль").fill("print-test-pw")
@@ -75,6 +76,10 @@ test("Гостевая корзина, 3D, регистрация, заказ, �
 })
 test("Мобильная версия, поиск, город, PDF и люверсы", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  let downloads = 0
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/files/")) downloads++
+  })
   const pdf = await page.context().newPage()
   await pdf.setContent("<h1>Test</h1><p style='break-before:page'>Page 2</p>")
   const buffer = await pdf.pdf()
@@ -95,10 +100,11 @@ test("Мобильная версия, поиск, город, PDF и лювер
   await expect(page.locator(".preview")).toContainText("1 / 2")
   await page.getByText("Далее").click()
   await expect(page.locator(".preview")).toContainText("2 / 2")
+  expect(downloads).toBe(1)
   await page.getByText("В корзину", { exact: true }).click()
   await expect(page.getByRole("dialog")).toContainText("Томск")
   await expect(page.getByRole("dialog")).toContainText("590")
-  await page.screenshot({ path: "test-results/mobile.png" })
+  await page.screenshot({ path: "test-results/mobile.png", animations: "disabled" })
   await page.getByLabel("Удалить из корзины").click()
   await expect(page.getByRole("dialog")).toContainText("Ваша корзина пуста")
   await page.getByLabel("Закрыть").click()

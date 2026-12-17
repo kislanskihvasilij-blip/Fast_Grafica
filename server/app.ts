@@ -96,7 +96,8 @@ function session(res: Response, id: string) {
   run("DELETE FROM sessions WHERE hash=?", res.locals.hash)
   run("INSERT INTO sessions VALUES(?,?,?)", hash(token), id, Date.now() + age * 1000)
   res.locals.id = id
-  res.append(
+  res.locals.hash = hash(token)
+  res.set(
     "Set-Cookie",
     stringifySetCookie({
       name: "fg",
@@ -133,9 +134,51 @@ api.use((req, res, next) => {
   }
   next()
 })
+// The standard catalogue and estimates contain no customer data. A first
+// visit should neither load the private database nor allocate a guest row.
+function catalogFor(city: string) {
+  return Object.fromEntries(products.map((p) => [p.id, quote(initial(p), city, rates)]))
+}
+const publicShop: Shop = {
+  user: null,
+  city: defaultCity,
+  views: [],
+  files: [],
+  cart: [],
+  orders: [],
+  turnover: 0,
+  bill: totals([], defaultCity, rates, 0),
+  catalog: catalogFor(defaultCity),
+  rates: {
+    services: rates.services,
+    shipping: rates.shipping,
+    levels: rates.levels,
+    finishing: { eyelet: rates.finishing.eyelet },
+  },
+  cloud,
+  demo: !live,
+}
+api.get("/shop", (req, res, next) => {
+  if (parseCookie(req.headers.cookie || "").fg) return next()
+  res.json({ shop: publicShop })
+})
+api.post("/quote", (req, res) => {
+  // Checkout always recalculates the total using the stored delivery city.
+  res.json({ quote: quote(spec.parse(req.body.spec), city.parse(req.body.city), rates) })
+})
 api.use(withDatabase)
 api.use((req, res, next) => {
-  res.locals.hash = hash(parseCookie(req.headers.cookie || "").fg || "")
+  const cookie = parseCookie(req.headers.cookie || "").fg
+  res.locals.hash = hash(cookie || "")
+  if (!cookie && req.method === "GET" && req.path.startsWith("/files/")) return res.status(404).end()
+  if (
+    !cookie &&
+    req.method === "POST" &&
+    ["/city", "/register", "/login", "/cart", "/files", "/upload-token"].includes(req.path)
+  ) {
+    guest(res)
+    return next()
+  }
   const row = one<{ owner: string }>(
     "SELECT owner FROM sessions WHERE hash=? AND expires>?",
     res.locals.hash,
@@ -171,13 +214,8 @@ function snapshot(id: string): Shop {
     orders: orders(id),
     turnover,
     bill: totals(cart, city, rates, turnover),
-    catalog: Object.fromEntries(products.map((p) => [p.id, quote(initial(p), city, rates)])),
-    rates: {
-      services: rates.services,
-      shipping: rates.shipping,
-      levels: rates.levels,
-      finishing: { eyelet: rates.finishing.eyelet },
-    },
+    catalog: city === defaultCity ? publicShop.catalog : catalogFor(city),
+    rates: publicShop.rates,
     cloud,
     demo: !live,
   }
@@ -188,11 +226,16 @@ async function send(res: Response, more = {}) {
   return res.json({ shop, ...more })
 }
 api.get("/shop", (_req, res) => send(res))
-api.post("/quote", (req, res) => {
-  const s = spec.parse(req.body.spec)
-  const location = one<{ city: string }>("SELECT city FROM users WHERE id=?", res.locals.id)!
-  res.json({ quote: quote(s, location.city, rates) })
-})
+// Only product selections are queued before sign-in. Never trust a client
+// supplied timestamp, price, file or customer identifier as history.
+const guestHistory = z.array(z.string().max(40)).max(100).default([])
+function importViews(owner: string, value: unknown) {
+  const ids = guestHistory.parse(value)
+  const now = Date.now()
+  ids.forEach((id, i) => {
+    if (products.some((p) => p.id === id)) run("INSERT INTO views VALUES(?,?,?)", owner, id, now - i)
+  })
+}
 api.post("/register", async (req, res) => {
   const input = login.extend({ name }).parse(req.body)
   const salt = randomBytes(16).toString("hex")
@@ -213,6 +256,7 @@ api.post("/register", async (req, res) => {
       ).changes,
       "Выйдите из текущего аккаунта",
     )
+    importViews(id, req.body.recent)
     session(res, id)
   })
   return send(res)
@@ -226,7 +270,9 @@ api.post("/login", async (req, res) => {
   const old = res.locals.id
   atomic(() => {
     check(one("SELECT id FROM users WHERE id=? AND email IS NULL", old), "Выйдите из текущего аккаунта")
-    for (const t of ["views", "cart", "art"]) run("UPDATE " + t + " SET owner=? WHERE owner=?", user.id, old)
+    importViews(user.id, req.body.recent)
+    for (const t of ["views", "cart", "art", "orders"])
+      run("UPDATE " + t + " SET owner=? WHERE owner=?", user.id, old)
     if (req.body.keepCity === true)
       run("UPDATE users SET city=(SELECT city FROM users WHERE id=?) WHERE id=?", old, user.id)
     run("DELETE FROM users WHERE id=?", old)
@@ -284,6 +330,7 @@ api.post("/upload-token", async (req, res) => {
     allowOverwrite: false,
     addRandomSuffix: false,
   })
+  await persist()
   res.json({ id, pathname, token })
 })
 api.post("/uploaded", async (req, res) => {
@@ -406,7 +453,7 @@ api.post("/checkout", (req, res) => {
   const id = uid()
   atomic(() => {
     const shop = snapshot(owner)
-    check(shop.user, "Войдите в кабинет")
+    check(!live || shop.user, "Войдите в кабинет")
     const bill = shop.bill
     check(bill.rows.length && bill.rows.every((row) => row.quote), "Не все товары доступны для заказа")
     check(

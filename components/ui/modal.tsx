@@ -35,14 +35,20 @@ export function Modal({
           }}
         >
           <div className="modal-top">
-            <Dialog.Title>{title}</Dialog.Title>
+            {large ? (
+              <Dialog.Title asChild>
+                <h1>{title}</h1>
+              </Dialog.Title>
+            ) : (
+              <Dialog.Title>{title}</Dialog.Title>
+            )}
             <Dialog.Close className="round" disabled={busy} aria-label="Закрыть">
               <X />
             </Dialog.Close>
           </div>
           {busy && (
             <div className="busy" role="status">
-              Сохраняем…
+              Обрабатываем…
             </div>
           )}
           {error && (

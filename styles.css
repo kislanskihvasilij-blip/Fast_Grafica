@@ -144,6 +144,7 @@ nav {
 nav button:hover,
 .location:hover,
 .signin:hover,
+.header-register:hover,
 footer button:hover,
 .mobile-links button:hover {
   color: var(--ink);
@@ -151,6 +152,16 @@ footer button:hover,
 .user-actions {
   margin-left: auto;
   gap: 24px;
+}
+.header-register {
+  display: none;
+}
+@media (min-width: 1340px) {
+  .header-register {
+    display: block;
+    margin-left: -10px;
+    color: var(--ink);
+  }
 }
 .signin,
 .basket {
@@ -202,17 +213,20 @@ footer button:hover,
   width: 54%;
 }
 h1,
+.hero-heading,
 h2,
 h3 {
   font-weight: 800;
   line-height: 1.13;
 }
-h1 {
+h1,
+.hero-heading {
   font-size: clamp(48px, 4.85vw, 74px);
   letter-spacing: -0.059em;
   line-height: 1.055;
 }
-h1 span {
+h1 span,
+.hero-heading span {
   color: #9b2c2c;
 }
 .hero-copy p {
@@ -443,6 +457,13 @@ footer > div {
   z-index: 10;
   animation: fade 0.16s;
 }
+.pending-panel {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #fff;
+  background: #211715aa;
+}
 .modal {
   background: var(--surface);
   border-radius: var(--panel-radius);
@@ -485,7 +506,7 @@ footer > div {
   border-bottom: 1px solid var(--line);
   z-index: 3;
 }
-.modal-top h2 {
+.modal-top :is(h1, h2) {
   font-size: 26px;
   letter-spacing: -0.04em;
 }
@@ -945,7 +966,7 @@ legend {
   .hero {
     min-height: 290px;
   }
-  .hero-copy h1 {
+  .hero-copy :is(h1, .hero-heading) {
     font-size: 5.25vw;
   }
   .hero-copy p {
@@ -1060,7 +1081,7 @@ legend {
     padding: 27px 22px 0;
     width: 100%;
   }
-  .hero-copy h1 {
+  .hero-copy :is(h1, .hero-heading) {
     font-size: clamp(33px, 8.85vw, 50px);
   }
   .hero-copy p {
@@ -1165,7 +1186,7 @@ legend {
   .modal-top {
     padding: 18px 16px;
   }
-  .modal-top h2 {
+  .modal-top :is(h1, h2) {
     font-size: 22px;
   }
   .modal-body {

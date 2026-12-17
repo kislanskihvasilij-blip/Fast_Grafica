@@ -1,0 +1,139 @@
+.print-intro {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.print-intro .sample {
+  width: 100%;
+  height: auto;
+}
+.print-intro small,
+.print-mobile-price small,
+.brief-hint {
+  font-size: 13px;
+}
+.order-warning {
+  color: var(--ink);
+}
+.brief-hint,
+.order-warning {
+  margin-top: -9px;
+}
+.art-choice.stack {
+  gap: 10px;
+}
+.print-detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.print-actions,
+.cart-actions {
+  display: grid;
+  gap: 8px;
+}
+.print-mobile-price {
+  display: none;
+}
+.demo-order .link,
+.guest-order .link {
+  display: flex;
+  margin-top: 6px;
+}
+.order-password {
+  position: relative;
+}
+.order-password input:not([type="checkbox"], [type="file"]) {
+  padding-right: 50px;
+}
+.order-password button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  width: 44px;
+  height: 44px;
+  color: var(--muted-foreground);
+  border-radius: var(--button-radius);
+}
+.calc-grid :is(button, input, select, textarea),
+.print-cart :is(button, input) {
+  scroll-margin-block: 96px;
+}
+@media (min-width: 721px) {
+  .print-actions .print-next,
+  .print-actions .print-next:hover:enabled {
+    background: transparent;
+    color: var(--ink);
+    padding: 2px;
+    min-height: 28px;
+    font-size: 14px;
+  }
+  .print-actions .print-next:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+@media (max-width: 720px) {
+  .modal.large .calc-grid {
+    align-items: stretch;
+  }
+  .calc-grid > .summary {
+    display: contents;
+  }
+  .print-actions,
+  .cart-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-sizing: content-box;
+    background: var(--surface);
+    padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+    margin-inline: -16px;
+    border-top: 1px solid var(--line);
+  }
+  .cart-actions {
+    margin-block: -7px;
+  }
+  .print-actions {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    margin-bottom: -28px;
+  }
+  .print-actions .btn {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .print-mobile-price {
+    display: block;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+  .print-mobile-price strong {
+    overflow-wrap: anywhere;
+  }
+  .print-actions .print-save:has(+ .print-next) {
+    display: none;
+  }
+  .calc-grid .quantity div {
+    width: max(52%, 154px);
+  }
+  .calc-grid .check {
+    min-height: 42px;
+  }
+  .calc-grid .check input {
+    flex-shrink: 0;
+  }
+  .calc-grid .check small {
+    white-space: nowrap;
+  }
+  .print-cart .round,
+  .print-cart .link,
+  .order-auth .link,
+  .art-choice .link {
+    min-height: 42px;
+  }
+}

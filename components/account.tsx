@@ -8,6 +8,7 @@ import {
   Plus,
   Repeat2,
   Eye,
+  EyeOff,
   Package,
   Upload,
   ChevronRight,
@@ -27,15 +28,20 @@ export function Auth({
   flip,
   submit,
   checkout,
+  demo,
 }: {
   register: boolean
   flip: () => void
   submit: (v: object) => void
   checkout: boolean
+  demo: boolean
 }) {
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [visible, setVisible] = useState(false)
   return (
     <form
-      className="stack"
+      className="stack order-auth"
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         submit(Object.fromEntries(new FormData(e.currentTarget)))
@@ -43,33 +49,66 @@ export function Auth({
     >
       <p className="muted">
         {checkout
-          ? "Чтобы оформить заказ, войдите или создайте кабинет. Корзина и макеты сохранятся."
+          ? "Корзина и макеты сохранятся. После входа проверьте состав заказа и укажите адрес доставки."
           : "В кабинете хранятся ваши макеты, заказы и персональная скидка."}
       </p>
+      {demo && <p className="note">Тестовый кабинет. Используйте вымышленные данные и отдельный пароль.</p>}
       {register && (
         <label>
           Имя
-          <input name="name" autoComplete="name" minLength={2} maxLength={90} required />
+          <input
+            name="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete={demo ? "off" : "name"}
+            minLength={2}
+            maxLength={90}
+            required
+          />
         </label>
       )}
       <label>
         Электронная почта
-        <input type="email" name="email" autoComplete="email" maxLength={200} required />
-      </label>
-      <label>
-        Пароль
         <input
+          type="email"
+          name="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete={demo ? "off" : "username"}
+          maxLength={200}
+          required
+        />
+      </label>
+      <div className="order-password">
+        <label htmlFor="account-password">Пароль</label>
+        <input
+          key={register ? "new" : "current"}
+          id="account-password"
           name="password"
-          type="password"
+          type={visible ? "text" : "password"}
           placeholder="Не менее 8 символов"
           autoComplete={register ? "new-password" : "current-password"}
           minLength={8}
           maxLength={128}
           required
         />
-      </label>
+        <button
+          type="button"
+          aria-label={visible ? "Скрыть введённые символы" : "Показать введённые символы"}
+          onClick={() => setVisible((v) => !v)}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
       <button className="btn primary">{register ? "Зарегистрироваться" : "Войти"}</button>
-      <button type="button" className="link" onClick={flip}>
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          setVisible(false)
+          flip()
+        }}
+      >
         {register ? "Уже есть аккаунт? Войти" : "Создать аккаунт"}
       </button>
     </form>
@@ -99,13 +138,15 @@ export function PastOrder({
       <div className="stack">
         {o.rows.map((i) => (
           <div key={i.id} className="record">
-            <img src={"/" + i.spec.product + ".webp"} alt="" />
+            <img src={"/" + i.spec.product + ".webp"} alt="" loading="lazy" />
             <div>
               <b>{product(i.spec.product).name}</b>
               <small>{describe(i.spec)}</small>
-              <small>
-                {i.quote?.name} · {money(i.quote!.price)}
-              </small>
+              {i.quote && (
+                <small>
+                  {i.quote.name} · {money(i.quote.price)}
+                </small>
+              )}
               {i.spec.notes && <p>{i.spec.notes}</p>}
               {i.spec.art ? (
                 <a
@@ -262,7 +303,7 @@ export function Account({
         ))}
       {tab === 1 && (
         <>
-          <Uploader upload={upload} />
+          <Uploader upload={upload} demo={shop.demo} />
           {shop.files.map((f) => (
             <div className="record" key={f.id}>
               <FileText />
@@ -272,7 +313,8 @@ export function Account({
                   {date(f.created)} · {Math.ceil(f.size / 1024)} КБ
                 </small>
                 <button className="link" onClick={() => useArt(f.id)}>
-                  <Plus />В печать
+                  <Plus />
+                  Рассчитать печать
                 </button>
               </div>
               <div className="flex gap-2">
